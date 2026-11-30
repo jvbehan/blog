@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Making Ireland's Superdirectors</title>
+<meta name="description" content="How Ireland's Superdirectors was made: parsing 22,441 pages of ICAV filings with LLMs, the evals, and what made it hard.">
+<meta property="og:title" content="Making Ireland's Superdirectors">
+<meta property="og:description" content="How Ireland's Superdirectors was made: parsing 22,441 pages of ICAV filings with LLMs, the evals, and what made it hard.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://blog.jamesbehan.com/making-superdirectors/">
+<style>
+@font-face {
+  font-family: 'Libre Franklin';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('LibreFranklin-latin.woff2') format('woff2');
+}
+:root {
+  --bg: #0b0e13; --ink: #ecebe6; --ink2: #b3b2ab; --line: rgba(236, 235, 230, .14);
+  --accent: #f5d547;
+  --sans: 'Libre Franklin', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink2); font: 17px/1.65 var(--sans); -webkit-text-size-adjust: 100%; }
+main { max-width: 680px; margin: 0 auto; padding: 64px 16px 96px; }
+h1 { margin: 0 0 28px; color: var(--ink); font-size: 34px; line-height: 1.15; }
+h2 { margin: 44px 0 12px; color: var(--ink); font-size: 22px; line-height: 1.25; }
+p, ul { margin: 0 0 16px; }
+ul { padding-left: 22px; }
+li { margin-bottom: 4px; }
+a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a:hover, a:focus-visible { color: var(--accent); }
+.lede { color: var(--ink); }
+.table { overflow-x: auto; margin: 8px 0 20px; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.45; }
+th, td { padding: 9px 10px 9px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--ink); font-weight: 600; }
+td.n, th.n { text-align: right; padding-right: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+td:first-child { color: var(--ink); white-space: nowrap; }
+@media (max-width: 600px) {
+  body { font-size: 16px; line-height: 1.55; }
+  main { padding-top: 40px; }
+  h1 { font-size: 26px; }
+  h2 { font-size: 20px; margin-top: 36px; }
+  table { font-size: 14px; }
+}
+</style>
+</head>
+<body>
+<main>
+<h1>Making Ireland’s Superdirectors</h1>
+
+<p class="lede">In case you haven’t, you can read the post itself <a href="/superdirectors/">here</a> first. It’s short, I promise.</p>
+<p>I've been wanting to do this analysis since the first time I spotted the source documents on <a href="https://registers.centralbank.ie/">registers.centralbank.ie</a> in 2018. The result comes after parsing 22,441 pages from 7,271 PDF files belonging to 1,278 ICAVs. I spent USD 18.72 on inference all told and learned a few things along the way. This write up is the highlights.</p>
+
+<h2>The task</h2>
+<p>It’s heavy on the PDF parsing. There’s a ton of documents on a website and in theory some aren’t needed and others contain one of a handful of forms. In practice, after filtering out the unnecessary, there’s a lot of variation and some key information (lists of directorships) is in a free text field on the form or included as an appendix in a format of the submitters choice.</p>
+<p>Some of the information on the forms is wrong (incomplete, inconsistent, duplicated or unreadable), sometimes tools read the forms poorly and sometimes the logic to stitch the returned information together doesn’t generalise well.</p>
+
+<h2>First try - 2018</h2>
+<p>I took a shot at completing this in 2018 with Beautiful Soup 4 downloading the docs and a few OCR tools attempting to parse them. It didn’t go well. I’m sure part of that was my inexperience but the quality of output from OCR on moderately tricky pages was poor and I never got past that.</p>
+
+<h2>Second try - 2026</h2>
+<p>LLMs have come through on this task but only with a lot of hands on. In early November 2026, the trade-off I made was to prioritise cheap/ accurate/ fast which landed on using GPT-6 Luna on OpenAI's flex tier via OpenRouter. I hand checked these results and re-ran parts of the corpus to improve their extraction. Overall, it felt like magic.</p>
+
+<h2>Evals and benchmarks</h2>
+<p>I tried a bunch of different approaches so needed a way to compare them. Making improvements and measuring accuracy involved cranking out ground truth development and hold-out test sets. I hand labelled 100 pages for each. I picked difficult pages to make sure improvements wouldn’t saturate the development set. What surprised me was how much higher some of the models I used scored on publicly available benchmarks than they did on my test evals. Furthermore, divergence between my development and test results widened as I tried some improvements leaving the bad taste of overfitting. (Putting numbers on this: like-for-like F1 scores for GPT-6 Luna and DeepSeek V4.1 Flash fell 8.8 and 6.7 points respectively between development and test set runs.)</p>
+
+<h2>Who drove</h2>
+<p>I went into this with a loose dream of a Karpathy-style autoresearch approach in mind that I never fully followed through on. Perhaps letting the agents be more agentic could work. I was pretty hands on as the more I let processes off the leash the less direct the path to progress became in two main ways:</p>
+<p>First, the LLM could not see the wood for the trees. When left to decide how to improve, it pursued approaches that I don’t think a person who had spent some time in the detail of the data would have gone to first. It then tended to follow its chosen path too far as incremental improvements diminished, instead of trying ideas that would be barn door obvious to a person. For example, it made endless tweaks to try and pull text correctly out of pages rotated by 90 degrees instead of first correcting the orientation and working on.</p>
+<p>Second, having tried so many incremental improvements, it struggled to identify the critical steps and build a pipeline with only those. It needed my judgement to identify that a complex step that added very marginal improvements was not worth keeping. I never figured out a way to have it reliably make these calls.</p>
+<p>For the most successful approaches, I drove the analysis. Feeling that a better user with a bigger budget would have got a better result is a recurring part of the LLM experience for me. It left me wondering about how widely used, outside of the big AI labs and the big HPC-heavy industries, fully agentic AI really is. It’s hard to do this right, especially when doing it wrong ticks so many boxes: it looks like AI being used, teams of humans remain indispensable and a difficult learning curve (reliably getting agentic LLMs to apply the scientific method) doesn’t have to be tackled.</p>
+
+<h2>Results highlights</h2>
+<p>As mentioned earlier, I ultimately used GPT-6 Luna, hand checked its output for different types of pages and re-ran some to improve extraction quality. Before any of that prot-processing, the approaches stacked up as follows.</p>
+<div class="table">
+<table>
+<thead><tr><th></th><th class="n">F1</th><th class="n">$/1,000 pages</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>Apple Vision</td><td class="n">60.1</td><td class="n">-</td><td>Local</td></tr>
+<tr><td>Qwen 27B</td><td class="n">-</td><td class="n">-</td><td>Local, comparable with Haiku on development F1. ~158s/page made full corpus run prohibitively long.</td></tr>
+<tr><td>Claude Haiku 5.5</td><td class="n">91.3</td><td class="n">-</td><td>Subscription</td></tr>
+<tr><td>GLM 5.3 Flash</td><td class="n">87.2</td><td class="n">-</td><td>OpenCode Zen</td></tr>
+<tr><td>DeepSeek V4.1 Flash</td><td class="n">89.9</td><td class="n">2.05</td><td>OpenRouter</td></tr>
+<tr><td>Gemini 3.8 Flash</td><td class="n">93.5</td><td class="n">12.90</td><td>OpenRouter</td></tr>
+<tr><td>GPT-6 Luna</td><td class="n">88.9</td><td class="n">0.59</td><td>OpenRouter (OpenAI Flex)</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>What made extraction hard</h2>
+<p>This piece of work is doable in the last few years in a way it wasn’t before. I was surprised and delighted by how well, most vision models now parse complex spreadsheets. Still, some things really drove up errors including:</p>
+<ul>
+<li>handwriting</li>
+<li>rotated, skewed, distorted pages</li>
+<li>PDFs with no text layer</li>
+<li>blur and low resolution</li>
+<li>out of order pages</li>
+<li>finally, PDFs based on spreadsheets where print ranges were set to more than one page wide</li>
+</ul>
+<p>All can be overcome with effort but as of now, in my testing, even the best vision models struggle.</p>
+<p>A final thought on this: it’ll be interesting to see whether more documents will contain some of these features in the future. Filing is mandated by law but machine-readability is not.</p>
+
+<h2>Purpose and privacy</h2>
+<p>The purpose of the post, the data processing that went into it is journalistic: analysis of governance standards based on a register that’s published so that it can be scrutinised.</p>
+<p>To protect privacy, I’ve:</p>
+<ul>
+<li>pseudonymised data</li>
+<li>not published personal details such as names, addresses, dates of birth or nationalities</li>
+</ul>
+<p>A significant number of ICAV filings are indexed by the main search engines. It’s how I came across the register in the first place. The post shows a lot less than a search would, and says why.</p>
+</main>
+</body>
+</html>
